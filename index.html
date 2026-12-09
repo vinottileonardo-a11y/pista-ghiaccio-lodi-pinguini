@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pinguini Lodi">
+<meta name="theme-color" content="#081A33">
+<meta name="robots" content="noindex">
+<title>Pinguini e coda – Lodi on Ice</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icone/icona-180.png">
+<link rel="icon" href="icone/icona.svg">
+<link rel="stylesheet" href="stile.css">
+</head>
+<body>
+<header class="testata">
+  <img class="logo" src="icone/logo.svg" alt="">
+  <div class="titolo"><b>Pinguini e coda</b><span>Lodi on Ice</span></div>
+  <div class="numeri" id="numeri"></div>
+  <div class="ora" id="ora">--:--</div>
+  <button class="tasto-icona" id="btn-imp" aria-label="Impostazioni">⚙</button>
+</header>
+
+<div id="chiamate" class="chiamate"></div>
+
+<main class="corpo">
+  <section class="pannello pannello-pinguini">
+    <div class="riga-titolo">
+      <h2>Pinguini</h2>
+      <div class="legenda">
+        <span><i class="l-libero"></i>Libero</span>
+        <span><i class="l-riservato"></i>Da consegnare</span>
+        <span><i class="l-uso"></i>In pista</span>
+        <span><i class="l-ultimi"></i>Ultimi minuti</span>
+        <span><i class="l-scaduto"></i>Tempo finito</span>
+      </div>
+    </div>
+    <div class="griglia" id="griglia"></div>
+  </section>
+
+  <section class="pannello pannello-coda">
+    <div class="riga-titolo">
+      <h2>Coda <span id="conta-coda" class="conta"></span></h2>
+    </div>
+    <button class="tasto-grande aggiungi" id="btn-aggiungi">＋ Metti in coda</button>
+    <ol class="coda" id="coda"></ol>
+    <p class="vuota" id="coda-vuota">Nessuno in coda.<br>Quando i pinguini sono tutti fuori, tocca <b>＋ Metti in coda</b> e scrivi il nome del cliente.</p>
+  </section>
+</main>
+
+<div id="velo" class="velo" hidden><div class="finestra" id="finestra" role="dialog" aria-modal="true"></div></div>
+<div id="avvisi" class="avvisi" aria-live="polite"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
