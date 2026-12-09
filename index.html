@@ -29,16 +29,19 @@
 <main class="corpo">
   <section class="pannello pannello-pinguini">
     <div class="riga-titolo">
-      <h2>Pinguini</h2>
+      <h2>In pista <span id="conta-pista" class="conta"></span></h2>
       <div class="legenda">
-        <span><i class="l-libero"></i>Libero</span>
-        <span><i class="l-riservato"></i>Da consegnare</span>
         <span><i class="l-uso"></i>In pista</span>
         <span><i class="l-ultimi"></i>Ultimi minuti</span>
         <span><i class="l-scaduto"></i>Tempo finito</span>
       </div>
     </div>
-    <div class="griglia" id="griglia"></div>
+    <div class="azioni">
+      <button class="tasto-grande rientro" id="btn-rientro">🐧 È rientrato un pinguino</button>
+      <button class="tasto-grande avvia" id="btn-avvia">▶ Dai un pinguino</button>
+    </div>
+    <div class="noleggi" id="noleggi"></div>
+    <p class="vuota" id="pista-vuota">Nessun pinguino in pista.<br>Tocca <b>▶ Dai un pinguino</b> quando consegni un pinguino (nome facoltativo).</p>
   </section>
 
   <section class="pannello pannello-coda">

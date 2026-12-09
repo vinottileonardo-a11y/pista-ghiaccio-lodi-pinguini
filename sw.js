@@ -1,5 +1,5 @@
 // Pinguini e coda – Lodi on Ice: funziona anche senza internet (copia locale dei file)
-const CACHE = 'lodi-pinguini-2026-12-09';
+const CACHE = 'lodi-pinguini-2026-12-09-senzanumeri';
 const FILE = ['./', 'index.html', 'stile.css', 'app.js', 'manifest.json', 'icone/logo.svg', 'icone/icona.svg', 'icone/icona-180.png',
   'icone/icona-192.png', 'icone/icona-512.png', 'font/BarlowSemiCondensed-Medium.ttf', 'font/BarlowSemiCondensed-Bold.ttf', 'font/BarlowSemiCondensed-ExtraBold.ttf'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILE)).then(() => self.skipWaiting())); });
