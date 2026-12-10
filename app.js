@@ -150,13 +150,13 @@ async function toccaPinguino(n) {
     resta > 0 ? `rientro alle ${hhmm(nol.scadenza)} (mancano ${minuti(resta)})` : el('b', { style: 'color:#ff8a98' }, `tempo finito da ${minuti(-resta)}`));
   const r = await scegli(`${nomeN(n)}`, testo, [
     { testo: `${iconaN(n)} È RIENTRATO`, valore: 'rientro', classe: 'primario' },
-    resta <= 0 ? { testo: '📣 Richiamalo a voce adesso', valore: 'voce' } : null,
+    resta <= 0 ? { testo: '📣 Fallo richiamare dalla cassa adesso', valore: 'voce' } : null,
     { testo: '✏️ Cambia nome', valore: 'nome' },
     { testo: 'Annulla avvio (toccato per sbaglio)', valore: 'annulla', classe: 'pericolo' },
     { testo: 'Chiudi', valore: null, classe: 'tenue' }]);
   if (r === 'voce') {
     const c = S.chiamate[n] || { volte: 0 };
-    chiamaPinguino(n, Math.min(c.volte, 2)); S.chiamate[n] = { volte: c.volte + 1, ultima: Date.now() }; salva(); disegna();
+    if (await chiamaPinguino(n, Math.min(c.volte, 2))) { S.chiamate[n] = { volte: c.volte + 1, ultima: Date.now() }; salva(); disegna(); }
   } else if (r === 'rientro') {
     prima(); delete S.pinguini[n]; delete S.chiamate[n]; assegna(); salva(); disegna();
     const chi = S.riservati[n] ? persona(S.riservati[n]) : null;
@@ -253,8 +253,8 @@ async function impostazioni() {
   const tastoChiamate = el('button', { class: tmp.chiamate ? 'si' : '', onclick: () => { tmp.chiamate = !tmp.chiamate; tastoChiamate.className = tmp.chiamate ? 'si' : ''; tastoChiamate.textContent = tmp.chiamate ? '📣 Chiamate automatiche: ACCESE' : '🔇 Chiamate automatiche: SPENTE'; } },
     tmp.chiamate ? '📣 Chiamate automatiche: ACCESE' : '🔇 Chiamate automatiche: SPENTE');
   const corpo = el('div', {},
-    el('div', { class: 'scelte chiamate-imp' }, tastoChiamate, el('button', { onclick: () => { sbloccaAudio(); suona('pinguino_1'); } }, '🔊 Prova voce')),
-    el('p', { class: 'piccolo' }, 'Un pinguino col tempo finito viene chiamato a voce SOLO se c\'è qualcuno in coda che aspetta un pinguino (poi sollecito e ultima chiamata, massimo 3 volte).'),
+    el('div', { class: 'scelte chiamate-imp' }, tastoChiamate, el('button', { onclick: () => provaCollegamento() }, '🔌 Prova collegamento')),
+    el('p', { class: 'piccolo' }, 'Un pinguino col tempo finito viene chiamato a voce DALLA CASSA (impianto) SOLO se c\'è qualcuno in coda che aspetta un pinguino (poi sollecito e ultima chiamata, massimo 3 volte). Serve internet sull\'iPad e sulla cassa.'),
     riga('Numero di pinguini', 'quantita', 1, 30, 1),
     riga('Sollecito dopo (minuti)', 'sollecitoMin', 1, 10, 1),
     riga('Durata noleggio (minuti)', 'durataMin', 5, 180, 5),
@@ -392,45 +392,52 @@ function avviso(testo, conAnnulla = false) {
   setTimeout(() => a.remove(), conAnnulla ? 7000 : 4000);
 }
 
-// ---------------- voce: richiamo dei pinguini scaduti (SOLO se qualcuno in coda aspetta) ----------------
+// ---------------- richiami a voce: li dice la CASSA (PC collegato all'impianto), NON l'iPad ----------------
+// L'iPad manda al centralino "pinguino N, livello L" (solo numero e livello, mai nomi) e la cassa di Lodi lo legge ogni 3 s.
+// Si chiama SOLO se in coda c'è qualcuno che aspetta un pinguino.
 const MAX_CHIAMATE = 3;
-const lettore = new Audio(); lettore.preload = 'auto';
-let codaVoci = [], parla = false, sbloccato = false;
-function sbloccaAudio() {
-  if (sbloccato) return; sbloccato = true;
-  // iPad: l'audio parte solo dopo un tocco. Al primo tocco suona un attimo muto per "sbloccarlo".
-  lettore.muted = true; lettore.src = 'audio/pinguino_1.mp3';
-  lettore.play().then(() => { lettore.pause(); lettore.muted = false; lettore.currentTime = 0; }).catch(() => { lettore.muted = false; sbloccato = false; });
+const CENTRALINO = 'https://piste-assistenza.leonardlab.workers.dev/api/richiami?pista=lodi&chiave=wAg16XYbq6s3oTC6nqfHiun2';
+const statoInvio = { ultimoOk: 0, errore: '' };
+async function mandaRichiamo(n, livello) {
+  try {
+    const r = await fetch(CENTRALINO, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ numero: n, livello }), signal: AbortSignal.timeout(10000) });
+    if (!r.ok) throw new Error('risposta ' + r.status);
+    statoInvio.ultimoOk = Date.now(); statoInvio.errore = '';
+    return true;
+  } catch (e) {
+    statoInvio.errore = navigator.onLine ? 'centralino non raggiungibile' : 'iPad senza internet';
+    avviso(`⚠ Richiamo del pinguino ${n} NON mandato alla cassa (${statoInvio.errore})`);
+    return false;
+  }
 }
-function suona(id) { codaVoci.push(id); prossimaVoce(); }
-function prossimaVoce() {
-  if (parla || !codaVoci.length) return;
-  parla = true; const id = codaVoci.shift();
-  const fine = () => { parla = false; clearTimeout(sicura); setTimeout(prossimaVoce, 600); };
-  const sicura = setTimeout(fine, 20000);
-  lettore.onended = fine; lettore.onerror = fine;
-  lettore.muted = false; lettore.src = `audio/${id}.mp3`;
-  lettore.play().catch(() => { fine(); avviso('🔇 L\'iPad non ha suonato: tocca lo schermo una volta per attivare l\'audio'); sbloccato = false; });
+async function chiamaPinguino(n, livello) {
+  const ok = await mandaRichiamo(n, livello);
+  if (ok) avviso(`📣 Pinguino ${n}: richiamo mandato alla cassa`);
+  return ok;
 }
-function chiamaPinguino(n, livello) {
-  suona(livello === 0 ? `pinguino_${n}` : livello === 1 ? `pinguino_sollecito_${n}` : `pinguino_ultima_${n}`);
+async function provaCollegamento() {
+  try {
+    const r = await fetch(CENTRALINO + '&dopo=999999999', { signal: AbortSignal.timeout(10000), cache: 'no-store' });
+    avviso(r.ok ? '✅ Collegamento con la cassa OK (nessun annuncio fatto)' : `⚠ Il centralino risponde male (${r.status})`);
+  } catch { avviso(navigator.onLine ? '⚠ Centralino non raggiungibile' : '⚠ L\'iPad è senza internet: i richiami non arrivano alla cassa'); }
 }
 // c'è qualcuno in coda che sta ancora aspettando un pinguino (non tutti già pronti per lui)?
 const qualcunoAspetta = () => S.coda.some(p => riservatiDi(p.id).length < p.quanti);
-function controllaChiamate() {
-  if (!S.imp.chiamate || !qualcunoAspetta()) return;
-  const adesso = Date.now(), pausa = Math.max(1, S.imp.sollecitoMin || 2) * 60000;
-  let cambiato = false;
-  for (const n of Object.keys(S.pinguini).map(Number).sort((a, b) => S.pinguini[a].scadenza - S.pinguini[b].scadenza)) {
-    if (S.pinguini[n].scadenza > adesso) continue;
-    const c = S.chiamate[n] || { volte: 0, ultima: 0 };
-    if (c.volte >= MAX_CHIAMATE || adesso - c.ultima < pausa) continue;
-    chiamaPinguino(n, Math.min(c.volte, 2));
-    S.chiamate[n] = { volte: c.volte + 1, ultima: adesso }; cambiato = true;
-  }
-  if (cambiato) salva();
+let controllando = false;
+async function controllaChiamate() {
+  if (controllando || !S.imp.chiamate || !qualcunoAspetta()) return;
+  controllando = true;
+  try {
+    const adesso = Date.now(), pausa = Math.max(1, S.imp.sollecitoMin || 2) * 60000;
+    for (const n of Object.keys(S.pinguini).map(Number).sort((a, b) => S.pinguini[a].scadenza - S.pinguini[b].scadenza)) {
+      if (!S.pinguini[n] || S.pinguini[n].scadenza > adesso) continue;
+      const c = S.chiamate[n] || { volte: 0, ultima: 0 };
+      if (c.volte >= MAX_CHIAMATE || adesso - c.ultima < pausa) continue;
+      if (!await mandaRichiamo(n, Math.min(c.volte, 2))) break;   // senza rete: riprova al prossimo giro
+      S.chiamate[n] = { volte: c.volte + 1, ultima: adesso }; salva(); disegna();
+    }
+  } finally { controllando = false; }
 }
-document.addEventListener('pointerdown', sbloccaAudio);
 
 // ---------------- avvio ----------------
 function controllaGiorno() {
