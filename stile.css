@@ -162,24 +162,7 @@ h2 { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: .5px; }
   .chiama, .pinguino.riservato { animation: none; }
 }
 
-/* pinguini senza numero (Lodi): lista dei noleggi */
-.azioni { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; flex: none; }
-.rientro { background: var(--verde); color: #03251b; }
-.avvia { background: var(--lastra-2); border: 2px solid var(--ghiaccio) !important; color: var(--neve); }
-.rientro:disabled { opacity: .35; }
-.noleggi { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: min-content; gap: 10px; align-content: start; }
-.noleggi:empty { flex: 0; }
-.noleggio { border-radius: 16px; background: var(--lastra-2); border: 2px solid var(--ghiaccio); padding: 10px 12px; text-align: left; display: flex; flex-direction: column; gap: 2px; min-width: 0; min-height: 96px; }
-.noleggio:active { transform: scale(.98); }
-.noleggio .nome { font-size: 25px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.noleggio .nome.senza { color: var(--argento); font-weight: 700; }
-.noleggio .t { font-size: 22px; font-weight: 800; color: var(--ghiaccio); font-variant-numeric: tabular-nums; }
-.noleggio .da { font-size: 15px; color: var(--argento); }
-.noleggio.ultimi { background: #4a3a0c; border-color: #ffb347; } .noleggio.ultimi .t { color: #ffcf7a; }
-.noleggio.scaduto { background: var(--rosso); border-color: #ff9aa6; } .noleggio.scaduto .t, .noleggio.scaduto .da { color: #fff; }
-.lista-scelta { display: flex; flex-direction: column; gap: 8px; max-height: 50vh; overflow-y: auto; }
-.lista-scelta button { min-height: 60px; border-radius: 14px; font-size: 22px; font-weight: 700; background: var(--lastra); border: 1px solid var(--filo); padding: 8px 14px; display: flex; justify-content: space-between; gap: 10px; text-align: left; }
-.lista-scelta button.scad { border-color: #ff5a6e; }
-.lista-scelta button small { color: var(--argento); font-size: 18px; white-space: nowrap; }
-@media (orientation: portrait) { .noleggi { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 900px) and (orientation: landscape) { .noleggi { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* 10/12: pinguini 1-5 e orsetti 6-22 */
+.pinguino .n .ic { font-style: normal; font-size: .55em; margin-right: 4px; vertical-align: .2em; }
+.scelte.tipi { flex-wrap: wrap; }
+.scelte.tipi button { flex: 1 1 30%; min-width: 0; font-size: 20px; padding: 0 10px; }
