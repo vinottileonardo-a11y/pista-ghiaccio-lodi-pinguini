@@ -65,7 +65,7 @@ h2 { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: .5px; }
 .l-scaduto { background: var(--rosso); }
 
 /* griglia pinguini */
-.griglia { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: minmax(104px, 1fr); gap: 10px; }
+.griglia { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-rows: minmax(92px, 1fr); gap: 10px; }
 .pinguino {
   position: relative; border-radius: 16px; background: #0f3b33; border: 2px solid var(--verde);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 6px; overflow: hidden; min-width: 0;
@@ -162,7 +162,7 @@ h2 { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: .5px; }
   .chiama, .pinguino.riservato { animation: none; }
 }
 
-/* 10/12: pinguini 1-5 e orsetti 6-22 */
-.pinguino .n .ic { font-style: normal; font-size: .55em; margin-right: 4px; vertical-align: .2em; }
-.scelte.tipi { flex-wrap: wrap; }
-.scelte.tipi button { flex: 1 1 30%; min-width: 0; font-size: 20px; padding: 0 10px; }
+/* 10/12: 30 pinguini + chiamate a voce */
+.pinguino .n .ic { display: none; }
+.pinguino .n { font-size: 38px; }
+.chiamate-imp button { flex: 1 1 45%; font-size: 20px; }

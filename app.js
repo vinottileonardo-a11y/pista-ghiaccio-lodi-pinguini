@@ -5,19 +5,20 @@
 'use strict';
 
 const VERSIONE = '2026-12-10';
-const CHIAVE = 'lodi_pinguini_coda_v3';
+const CHIAVE = 'lodi_pinguini_coda_v4';
 const RICAMBIO_MIN = 2;   // minuti stimati tra rientro e nuova consegna (per la stima dell'attesa)
 
 // ---------------- stato ----------------
 const oggi = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const statoVuoto = () => ({
   giorno: oggi(),
-  imp: { quantita: 22, pinguini: 5, durataMin: 60, ultimiMin: 5 },  // 1-5 pinguini, 6-22 orsetti
+  imp: { quantita: 30, durataMin: 60, ultimiMin: 5, chiamate: true, sollecitoMin: 2 },  // pinguini 1-30
   pinguini: {},      // numero -> { nome, inizio, scadenza }
   riservati: {},     // numero -> id della persona in coda a cui spetta
   guasti: [],        // numeri fuori servizio
   coda: [],          // { id, nome, quanti, tipo: 'tutti'|'p'|'o', ts }
   avviati: 0,        // pinguini avviati oggi
+  chiamate: {},      // numero -> { volte, ultima } richiami a voce del pinguino scaduto
   serviti: 0,        // persone servite dalla coda oggi
   attesaTot: 0,      // minuti di attesa sommati (per l'attesa media)
 });
@@ -55,15 +56,13 @@ function el(tag, attr = {}, ...figli) {
 const hhmm = ts => new Date(ts).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
 const nuovoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const numeriTutti = () => Array.from({ length: S.imp.quantita }, (_, i) => i + 1);
-const ePinguino = n => Number(n) <= S.imp.pinguini;
-const nomeN = n => `${ePinguino(n) ? 'Pinguino' : 'Orsetto'} ${n}`;
-const iconaN = n => ePinguino(n) ? '🐧' : '🧸';
-const vaBene = (p, n) => !p.tipo || p.tipo === 'tutti' || (p.tipo === 'p') === ePinguino(n);
-const TIPI = { tutti: 'pinguino o orsetto', p: 'solo pinguino', o: 'solo orsetto' };
+const nomeN = n => `Pinguino ${n}`;
+const iconaN = () => '🐧';
+const vaBene = () => true;
 const elencoN = nums => nums.map(nomeN).join(', ');
 const persona = id => S.coda.find(p => p.id === id);
 const riservatiDi = id => Object.keys(S.riservati).filter(n => S.riservati[n] === id).map(Number).sort((a, b) => a - b);
-const nomeConQuanti = p => `${p.quanti > 1 ? `${p.nome} ×${p.quanti}` : p.nome}${p.tipo === 'p' ? ' 🐧' : p.tipo === 'o' ? ' 🧸' : ''}`;
+const nomeConQuanti = p => p.quanti > 1 ? `${p.nome} ×${p.quanti}` : p.nome;
 const daQuanto = ms => ms < 60000 ? 'adesso' : `da ${minuti(ms)}`;
 function minuti(ms) {
   const m = Math.round(ms / 60000);
@@ -119,6 +118,7 @@ function stimaPerNuovo(quanti, tipo = 'tutti') {
 
 function avviaPinguino(n, nome) {
   const adesso = Date.now();
+  delete S.chiamate[n];
   S.pinguini[n] = { nome: nome || '', inizio: adesso, scadenza: adesso + S.imp.durataMin * 60000 };
   delete S.riservati[n];
   S.avviati++;
@@ -150,11 +150,15 @@ async function toccaPinguino(n) {
     resta > 0 ? `rientro alle ${hhmm(nol.scadenza)} (mancano ${minuti(resta)})` : el('b', { style: 'color:#ff8a98' }, `tempo finito da ${minuti(-resta)}`));
   const r = await scegli(`${nomeN(n)}`, testo, [
     { testo: `${iconaN(n)} È RIENTRATO`, valore: 'rientro', classe: 'primario' },
+    resta <= 0 ? { testo: '📣 Richiamalo a voce adesso', valore: 'voce' } : null,
     { testo: '✏️ Cambia nome', valore: 'nome' },
     { testo: 'Annulla avvio (toccato per sbaglio)', valore: 'annulla', classe: 'pericolo' },
     { testo: 'Chiudi', valore: null, classe: 'tenue' }]);
-  if (r === 'rientro') {
-    prima(); delete S.pinguini[n]; assegna(); salva(); disegna();
+  if (r === 'voce') {
+    const c = S.chiamate[n] || { volte: 0 };
+    chiamaPinguino(n, Math.min(c.volte, 2)); S.chiamate[n] = { volte: c.volte + 1, ultima: Date.now() }; salva(); disegna();
+  } else if (r === 'rientro') {
+    prima(); delete S.pinguini[n]; delete S.chiamate[n]; assegna(); salva(); disegna();
     const chi = S.riservati[n] ? persona(S.riservati[n]) : null;
     avviso(chi ? `${nomeN(n)} rientrato → chiama ${chi.nome.toUpperCase()}` : `${nomeN(n)} rientrato, ora è libero`, true);
   } else if (r === 'nome') {
@@ -198,9 +202,9 @@ async function toccaPersona(id) {
   const p = persona(id); if (!p) return;
   if (riservatiDi(id).length) return chiamata(id);
   const pos = S.coda.indexOf(p) + 1, st = stime()[id] ?? 0;
-  const r = await scegli(nomeConQuanti(p), `${pos}° in coda · ${TIPI[p.tipo || 'tutti']} · in attesa ${daQuanto(Date.now() - p.ts)} · tocca a lui tra circa ${minuti(st)}`, [
+  const r = await scegli(nomeConQuanti(p), `${pos}° in coda · in attesa ${daQuanto(Date.now() - p.ts)} · tocca a lui tra circa ${minuti(st)}`, [
     pos > 1 ? { testo: '⬆ Metti per primo', valore: 'su' } : null,
-    { testo: '✏️ Cambia nome, quanti o tipo', valore: 'modifica' },
+    { testo: '✏️ Cambia nome o numero di pinguini', valore: 'modifica' },
     { testo: 'Togli dalla coda', valore: 'togli', classe: 'pericolo' },
     { testo: 'Chiudi', valore: null, classe: 'tenue' }]);
   if (r === 'su') { prima(); S.coda = [p, ...S.coda.filter(x => x !== p)]; S.riservati = {}; assegna(); salva(); disegna(); avviso(`${p.nome} ora è il primo`, true); }
@@ -246,24 +250,28 @@ async function impostazioni() {
       el('div', { class: 'piu-meno' }, el('button', { onclick: () => cambia(-passo), 'aria-label': 'meno' }, '−'), b, el('button', { onclick: () => cambia(passo), 'aria-label': 'più' }, '+')));
   };
   const media = S.serviti ? Math.round(S.attesaTot / S.serviti) : 0;
+  const tastoChiamate = el('button', { class: tmp.chiamate ? 'si' : '', onclick: () => { tmp.chiamate = !tmp.chiamate; tastoChiamate.className = tmp.chiamate ? 'si' : ''; tastoChiamate.textContent = tmp.chiamate ? '📣 Chiamate automatiche: ACCESE' : '🔇 Chiamate automatiche: SPENTE'; } },
+    tmp.chiamate ? '📣 Chiamate automatiche: ACCESE' : '🔇 Chiamate automatiche: SPENTE');
   const corpo = el('div', {},
-    riga('Quanti in tutto (pinguini + orsetti)', 'quantita', 1, 60, 1),
-    riga('Di cui pinguini (i primi numeri)', 'pinguini', 0, 60, 1),
+    el('div', { class: 'scelte chiamate-imp' }, tastoChiamate, el('button', { onclick: () => { sbloccaAudio(); suona('pinguino_1'); } }, '🔊 Prova voce')),
+    el('p', { class: 'piccolo' }, 'Un pinguino col tempo finito viene chiamato a voce SOLO se c\'è qualcuno in coda che aspetta un pinguino (poi sollecito e ultima chiamata, massimo 3 volte).'),
+    riga('Numero di pinguini', 'quantita', 1, 30, 1),
+    riga('Sollecito dopo (minuti)', 'sollecitoMin', 1, 10, 1),
     riga('Durata noleggio (minuti)', 'durataMin', 5, 180, 5),
     riga('Giallo negli ultimi (minuti)', 'ultimiMin', 1, 15, 1),
-    el('p', {}, `Oggi: ${S.avviati} avviati (pinguini + orsetti) · ${S.serviti} persone servite dalla coda${S.serviti ? ` · attesa media ${media} min` : ''}.`),
+    el('p', {}, `Oggi: ${S.avviati} pinguini avviati · ${S.serviti} persone servite dalla coda${S.serviti ? ` · attesa media ${media} min` : ''}.`),
     el('p', { class: 'piccolo' }, `Versione ${VERSIONE}. I dati restano su questo iPad. Per non far spegnere lo schermo: Impostazioni dell'iPad › Schermo e luminosità › Blocco automatico › Mai.`));
   const r = await scegli('Impostazioni', corpo, [
     { testo: 'Salva', valore: 'salva', classe: 'primario' },
     { testo: '🧹 Nuova giornata (svuota pinguini e coda)', valore: 'azzera', classe: 'pericolo' },
     { testo: 'Chiudi', valore: null, classe: 'tenue' }]);
   if (r === 'salva') {
-    prima(); tmp.pinguini = Math.min(tmp.pinguini, tmp.quantita); S.imp = tmp;
+    prima(); S.imp = tmp;
     for (const n of Object.keys(S.pinguini)) if (Number(n) > tmp.quantita) delete S.pinguini[n];
     S.guasti = S.guasti.filter(n => n <= tmp.quantita);
     assegna(); salva(); disegna(); avviso('Impostazioni salvate', true);
   } else if (r === 'azzera') {
-    const ok = await scegli('Nuova giornata?', 'Tolgo tutti i pinguini e gli orsetti in pista e tutta la coda. I numeri di oggi ripartono da zero.', [
+    const ok = await scegli('Nuova giornata?', 'Tolgo tutti i pinguini in pista e tutta la coda. I numeri di oggi ripartono da zero.', [
       { testo: 'Sì, svuota tutto', valore: 'si', classe: 'pericolo' }, { testo: 'No', valore: null, classe: 'tenue' }]);
     if (ok === 'si') { prima(); nuovaGiornata(); avviso('Nuova giornata: tutto libero', true); }
   }
@@ -286,7 +294,7 @@ function disegna() {
     else if (nol) {
       const resta = nol.scadenza - adesso;
       nome = nol.nome;
-      if (resta <= 0) { classe = 'scaduto'; t = `finito +${Math.max(1, Math.round(-resta / 60000))}'`; }
+      if (resta <= 0) { classe = 'scaduto'; t = `finito +${Math.max(1, Math.round(-resta / 60000))}'${S.chiamate[n] ? ` · 📣${S.chiamate[n].volte}` : ''}`; }
       else { classe = resta <= ultimi ? 'ultimi' : 'uso'; t = `${Math.ceil(resta / 60000)}' · ${hhmm(nol.scadenza)}`; }
     } else if (ris) { classe = 'riservato'; nome = ris.nome; t = 'da consegnare'; }
     g.append(el('button', { class: `pinguino ${classe}`, onclick: () => toccaPinguino(n), 'aria-label': `${nomeN(n)}: ${nome} ${t}` },
@@ -354,8 +362,6 @@ function chiediNome(titolo, etichetta, iniziale, o = {}) {
     const b = el('button', { class: q === quanti ? 'si' : '', onclick: () => { quanti = q; scelte.querySelectorAll('button').forEach((x, i) => x.className = i + 1 === q ? 'si' : ''); aggiornaStima(); } }, q);
     return b;
   })) : null;
-  const sceltaTipo = o.conQuanti ? el('div', { class: 'scelte tipi' }, Object.entries({ tutti: '🐧🧸 Qualsiasi', p: '🐧 Solo pinguino', o: '🧸 Solo orsetto' }).map(([k, v]) =>
-    el('button', { class: k === tipo ? 'si' : '', 'data-tipo': k, onclick: e => { tipo = k; sceltaTipo.querySelectorAll('button').forEach(x => x.className = x.dataset.tipo === k ? 'si' : ''); aggiornaStima(); } }, v))) : null;
   const errore = el('div', { class: 'piccolo', style: 'color:#ff8a98;min-height:20px' });
   const conferma = () => {
     const nome = input.value.trim().replace(/\s+/g, ' ');
@@ -365,8 +371,7 @@ function chiediNome(titolo, etichetta, iniziale, o = {}) {
   input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); conferma(); } });
   const corpo = el('div', {}, el('h3', {}, titolo),
     el('div', { class: 'campo' }, el('label', {}, etichetta), input),
-    o.conQuanti ? el('div', { class: 'campo' }, el('label', {}, 'Quanti?'), scelte) : null,
-    o.conQuanti ? el('div', { class: 'campo' }, el('label', {}, 'Cosa vuole?'), sceltaTipo) : null,
+    o.conQuanti ? el('div', { class: 'campo' }, el('label', {}, 'Quanti pinguini?'), scelte) : null,
     stima, errore,
     el('div', { class: 'bottoni' },
       el('button', { class: 'primario', onclick: conferma }, o.ok || 'OK'),
@@ -387,6 +392,46 @@ function avviso(testo, conAnnulla = false) {
   setTimeout(() => a.remove(), conAnnulla ? 7000 : 4000);
 }
 
+// ---------------- voce: richiamo dei pinguini scaduti (SOLO se qualcuno in coda aspetta) ----------------
+const MAX_CHIAMATE = 3;
+const lettore = new Audio(); lettore.preload = 'auto';
+let codaVoci = [], parla = false, sbloccato = false;
+function sbloccaAudio() {
+  if (sbloccato) return; sbloccato = true;
+  // iPad: l'audio parte solo dopo un tocco. Al primo tocco suona un attimo muto per "sbloccarlo".
+  lettore.muted = true; lettore.src = 'audio/pinguino_1.mp3';
+  lettore.play().then(() => { lettore.pause(); lettore.muted = false; lettore.currentTime = 0; }).catch(() => { lettore.muted = false; sbloccato = false; });
+}
+function suona(id) { codaVoci.push(id); prossimaVoce(); }
+function prossimaVoce() {
+  if (parla || !codaVoci.length) return;
+  parla = true; const id = codaVoci.shift();
+  const fine = () => { parla = false; clearTimeout(sicura); setTimeout(prossimaVoce, 600); };
+  const sicura = setTimeout(fine, 20000);
+  lettore.onended = fine; lettore.onerror = fine;
+  lettore.muted = false; lettore.src = `audio/${id}.mp3`;
+  lettore.play().catch(() => { fine(); avviso('🔇 L\'iPad non ha suonato: tocca lo schermo una volta per attivare l\'audio'); sbloccato = false; });
+}
+function chiamaPinguino(n, livello) {
+  suona(livello === 0 ? `pinguino_${n}` : livello === 1 ? `pinguino_sollecito_${n}` : `pinguino_ultima_${n}`);
+}
+// c'è qualcuno in coda che sta ancora aspettando un pinguino (non tutti già pronti per lui)?
+const qualcunoAspetta = () => S.coda.some(p => riservatiDi(p.id).length < p.quanti);
+function controllaChiamate() {
+  if (!S.imp.chiamate || !qualcunoAspetta()) return;
+  const adesso = Date.now(), pausa = Math.max(1, S.imp.sollecitoMin || 2) * 60000;
+  let cambiato = false;
+  for (const n of Object.keys(S.pinguini).map(Number).sort((a, b) => S.pinguini[a].scadenza - S.pinguini[b].scadenza)) {
+    if (S.pinguini[n].scadenza > adesso) continue;
+    const c = S.chiamate[n] || { volte: 0, ultima: 0 };
+    if (c.volte >= MAX_CHIAMATE || adesso - c.ultima < pausa) continue;
+    chiamaPinguino(n, Math.min(c.volte, 2));
+    S.chiamate[n] = { volte: c.volte + 1, ultima: adesso }; cambiato = true;
+  }
+  if (cambiato) salva();
+}
+document.addEventListener('pointerdown', sbloccaAudio);
+
 // ---------------- avvio ----------------
 function controllaGiorno() {
   // a giornata nuova (dopo le 5 di mattina) si riparte puliti, tenendo impostazioni e pinguini guasti
@@ -396,7 +441,7 @@ $('#btn-aggiungi').addEventListener('click', aggiungiInCoda);
 $('#btn-imp').addEventListener('click', impostazioni);
 controllaGiorno();
 disegna();
-setInterval(() => { controllaGiorno(); if ($('#velo').hidden) disegna(); else $('#ora').textContent = hhmm(Date.now()); }, 5000);
+setInterval(() => { controllaGiorno(); controllaChiamate(); if ($('#velo').hidden) disegna(); else $('#ora').textContent = hhmm(Date.now()); }, 5000);
 // se un altro foglio dello stesso iPad cambia i dati (non dovrebbe), ricarica
 window.addEventListener('storage', e => { if (e.key === CHIAVE) { try { S = JSON.parse(e.newValue); disegna(); } catch {} } });
 
